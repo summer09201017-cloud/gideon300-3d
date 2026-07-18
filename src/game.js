@@ -8,11 +8,11 @@ import * as THREE from "three";
 export const DIFFICULTY_LABELS = { kids: "幼兒", child: "兒童", easy: "入門", normal: "標準", hard: "職業" };
 // guards=巡邏兵數;fov=光錐半角(rad);range=光錐長;speed=巡邏速度;window=信號綠區寬
 export const DIFFICULTY_PRESETS = {
-  kids:   { guards: 1, fov: 0.38, range: 5.5, speed: 1.1, window: 0.24 },
-  child:  { guards: 2, fov: 0.42, range: 6.5, speed: 1.4, window: 0.2 },
-  easy:   { guards: 3, fov: 0.46, range: 7.5, speed: 1.7, window: 0.16 },
-  normal: { guards: 4, fov: 0.5,  range: 8.5, speed: 2.0, window: 0.12 },
-  hard:   { guards: 5, fov: 0.55, range: 9.5, speed: 2.4, window: 0.09 },
+  kids:   { guards: 1, fov: 0.30, range: 4.0, speed: 0.9, window: 0.26 },
+  child:  { guards: 2, fov: 0.34, range: 5.0, speed: 1.2, window: 0.22 },
+  easy:   { guards: 3, fov: 0.38, range: 5.5, speed: 1.5, window: 0.18 },
+  normal: { guards: 4, fov: 0.44, range: 6.5, speed: 1.8, window: 0.13 },
+  hard:   { guards: 5, fov: 0.50, range: 8.0, speed: 2.2, window: 0.10 },
 };
 export const GAME_MODES = { solo: { id: "solo", label: "三更之初" } };
 
@@ -357,10 +357,11 @@ export class GideonGame {
     const p = this.preset;
     if (this.phase === "sneak") {
       // 玩家移動(鏡頭固定朝 -z,不需鏡像)
-      const spd = 4.2;
+      const spd = 4.8; // 07-19 調軟:玩家加速,更好穿越掃描
       this.playerX = clamp(this.playerX + this.move.x * spd * dt, -FIELD_HALF_W, FIELD_HALF_W);
       this.playerZ = clamp(this.playerZ + this.move.z * spd * dt, CAMP_Z + 1.2, START_Z + 2);
-      // 巡邏兵走路+偵測
+      // 巡邏兵走路+偵測(0.35s 寬限:掃到不秒抓,持續照到才算——07-19 調軟)
+      let spotted = false;
       for (let i = 0; i < p.guards; i += 1) {
         const gd = this.guards[i];
         const wp = gd.wp[gd.wpIdx];
@@ -380,8 +381,14 @@ export class GideonGame {
           let diff = ang - gd.dir;
           while (diff > Math.PI) diff -= Math.PI * 2;
           while (diff < -Math.PI) diff += Math.PI * 2;
-          if (Math.abs(diff) < p.fov) this._caught();
+          if (Math.abs(diff) < p.fov) spotted = true;
         }
+      }
+      if (spotted) {
+        this._exposeT = (this._exposeT || 0) + dt;
+        if (this._exposeT > 0.35) { this._exposeT = 0; this._caught(); }
+      } else {
+        this._exposeT = Math.max(0, (this._exposeT || 0) - dt * 2);
       }
       // 檢查點:碰到岩石附近就更新
       for (const rock of this.rocks) {
